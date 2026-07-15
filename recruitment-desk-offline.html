@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shakil's Recruitment Desk</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/react@18.2.0/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone@7.23.5/babel.min.js" crossorigin></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" crossorigin></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { margin: 0; background: #090d16; font-family: 'Inter','Hind Siliguri',sans-serif; }
+  #root { min-height: 100vh; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef, useMemo } = React;
+
+
+// ---------- icon stubs (emoji-based — no bundler available for lucide-react here) ----------
+function mkIcon(glyph) {
+  return function IconStub({ size = 16, color, style, className }) {
+    return React.createElement("span", { className, style: { fontSize: size, lineHeight: 1, display: "inline-block", color, ...style } }, glyph);
+  };
+}
+const LayoutDashboard = mkIcon("📊");
+const Users = mkIcon("👥");
+const FileSpreadsheet = mkIcon("📑");
+const Database = mkIcon("🗄️");
+const LogOut = mkIcon("🚪");
+const Plus = mkIcon("➕");
+const Search = mkIcon("🔍");
+const Phone = mkIcon("📞");
+const X = mkIcon("✕");
+const Save = mkIcon("💾");
+const Download = mkIcon("⬇️");
+const Upload = mkIcon("⬆️");
+const Trash2 = mkIcon("🗑️");
+const ChevronRight = mkIcon("›");
+const Award = mkIcon("🏆");
+const Clock = mkIcon("🕐");
+const UserPlus = mkIcon("👤➕");
+const Building2 = mkIcon("🏢");
+const GraduationCap = mkIcon("🎓");
+const Briefcase = mkIcon("💼");
+const Wallet = mkIcon("💰");
+const MessageSquare = mkIcon("💬");
+const ShieldAlert = mkIcon("⚠️");
+const Target = mkIcon("🎯");
+const Settings2 = mkIcon("⚙️");
+
+// ---------- brand ----------
+const BRAND_NAME = "Shakil's Recruitment Desk";
+const BRAND_SUB = "Ha-Meem Group · HR ব্যবহারের জন্য";
+
+// ---------- theme ----------
+const T = {
+  bg: "#090d16",
+  card: "#111827",
+  cardAlt: "#0d1420",
+  sidebar: "#0b0f19",
+  border: "#1f2937",
+  borderLight: "#2b3544",
+  gold: "#f39c12",
+  goldLight: "#f1c40f",
+  text: "#F3F4F6",
+  textMuted: "#9CA3AF",
+  textDim: "#6B7280",
+};
+
+// ---------- constants ----------
+const STATUS_OPTIONS = ["CV Received", "Called", "Interview Scheduled", "Interviewed", "Selected", "Rejected", "On Hold"];
+const INTERVIEW_TYPES = ["In-person", "Online", "Telephonic"];
+const DEPARTMENTS = ["HR & Compliance", "Merchandising", "Production", "Dyeing", "Weaving", "Washing", "R&D", "Quality Assurance", "Commercial", "Administration", "IT", "Finance & Accounts", "Planning", "Industrial Engineering"];
+
+const STATUS_STYLE = {
+  "CV Received": { bg: "rgba(148,163,184,0.12)", fg: "#94a3b8", label: "CV RECEIVED" },
+  "Called": { bg: "rgba(59,130,246,0.14)", fg: "#60a5fa", label: "CALLED" },
+  "Interview Scheduled": { bg: "rgba(243,156,18,0.14)", fg: "#f39c12", label: "SCHEDULED" },
+  "Interviewed": { bg: "rgba(168,85,247,0.14)", fg: "#c084fc", label: "INTERVIEWED" },
+  "Selected": { bg: "rgba(34,197,94,0.14)", fg: "#4ade80", label: "SELECTED" },
+  "Rejected": { bg: "rgba(239,68,68,0.14)", fg: "#f87171", label: "REJECTED" },
+  "On Hold": { bg: "rgba(249,115,22,0.14)", fg: "#fb923c", label: "ON HOLD" },
+};
+
+const bucketOf = (status) => {
+  if (status === "Selected") return "selected";
+  if (status === "Rejected") return "rejected";
+  if (status === "CV Received" || status === "Called") return "sourced";
+  return "active";
+};
+const BUCKET_LABEL = { sourced: "সোর্সড", active: "অ্যাক্টিভ", selected: "সিলেক্টেড", rejected: "রিজেক্টেড" };
+const BUCKET_COLOR = { sourced: "#60a5fa", active: "#f39c12", selected: "#4ade80", rejected: "#f87171" };
+
+const todayStr = () => new Date().toISOString().slice(0, 10);
+const addDays = (d, n) => { const dt = new Date(d); dt.setDate(dt.getDate() + n); return dt.toISOString().slice(0, 10); };
+const fmtDate = (s) => { if (!s) return "—"; const d = new Date(s + "T00:00:00"); if (isNaN(d)) return s; return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); };
+const emptyCandidate = () => ({
+  id: "c_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+  name: "", phone: "", email: "",
+  appliedPosition: "", department: "", cvSource: "", appliedDate: todayStr(),
+  dob: "", highestEducation: "", educationalInstitute: "", totalExperience: "",
+  currentPosition: "", currentOrganization: "",
+  presentSalary: "", expectedSalary: "", negotiatedSalary: "",
+  interviewDate: "", interviewTime: "", interviewType: "In-person", interviewers: [],
+  status: "CV Received", remarks: "",
+  calls: [],
+});
+const emptyTarget = () => ({ id: "t_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6), department: "", position: "", targetCount: 1 });
+
+// ---------- storage helpers (local PC only — no Claude servers involved) ----------
+let backupFileHandle = null; // set via connectBackupFile(); optional real-file auto-save
+
+async function safeGet(key) {
+  try { const v = localStorage.getItem("rd_" + key); return v ? JSON.parse(v) : null; }
+  catch (e) { return null; }
+}
+async function safeSet(key, value) {
+  try {
+    const json = JSON.stringify(value);
+    localStorage.setItem("rd_" + key, json);
+    writeBackupFile(); // best-effort mirror to the connected file, if any
+    return { ok: true, size: json.length };
+  } catch (e) {
+    return { ok: false, error: (e && (e.message || e.toString())) || "unknown error" };
+  }
+}
+
+async function connectBackupFile() {
+  if (!("showSaveFilePicker" in window)) return { ok: false, error: "এই ব্রাউজারে (Chrome/Edge ছাড়া) এই ফিচারটা সাপোর্ট করে না।" };
+  try {
+    backupFileHandle = await window.showSaveFilePicker({
+      suggestedName: "recruitment-desk-backup.json",
+      types: [{ description: "JSON", accept: { "application/json": [".json"] } }],
+    });
+    await writeBackupFile();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e && e.message ? e.message : "বাতিল করা হয়েছে" };
+  }
+}
+
+async function writeBackupFile() {
+  if (!backupFileHandle) return;
+  try {
+    const candidates = JSON.parse(localStorage.getItem("rd_candidates") || "[]");
+    const targets = JSON.parse(localStorage.getItem("rd_targets") || "[]");
+    const writable = await backupFileHandle.createWritable();
+    await writable.write(JSON.stringify({ exportedAt: new Date().toISOString(), candidates, targets }, null, 2));
+    await writable.close();
+  } catch (e) { /* best-effort — localStorage remains the source of truth */ }
+}
+
+// ---------- global design system ----------
+const GlobalStyle = () => (
+  <style>{`
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Hind+Siliguri:wght@400;500;600;700&display=swap');
+    * { box-sizing: border-box; }
+
+    .surface-app {
+      background:
+        radial-gradient(1000px 480px at 10% -10%, rgba(243,156,18,0.06), transparent 55%),
+        radial-gradient(900px 460px at 100% 0%, rgba(59,130,246,0.05), transparent 55%),
+        ${T.bg};
+    }
+    .glass-sidebar {
+      background: linear-gradient(175deg, ${T.sidebar} 0%, #070a12 100%);
+      box-shadow: 6px 0 30px -10px rgba(0,0,0,0.6);
+      border-right: 1px solid ${T.border};
+    }
+    .card-3d {
+      background: linear-gradient(165deg, ${T.card} 0%, ${T.cardAlt} 100%);
+      border-radius: 16px;
+      border: 1px solid ${T.border};
+      box-shadow: 0 1px 0 rgba(255,255,255,0.02) inset, 0 10px 26px -14px rgba(0,0,0,0.6);
+      transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+    }
+    .card-3d.hoverable:hover { transform: translateY(-3px); border-color: ${T.borderLight}; box-shadow: 0 1px 0 rgba(255,255,255,0.03) inset, 0 20px 40px -16px rgba(0,0,0,0.7); }
+    .icon-badge-3d { box-shadow: inset 0 1px 1px rgba(255,255,255,0.25), inset 0 -3px 6px rgba(0,0,0,0.25), 0 6px 16px -4px rgba(0,0,0,0.5); }
+    .btn-3d {
+      border: none; cursor: pointer;
+      transition: transform .12s ease, box-shadow .12s ease, filter .12s ease;
+      box-shadow: 0 1px 0 rgba(255,255,255,0.25) inset, 0 3px 0 rgba(0,0,0,0.25), 0 10px 20px -8px rgba(0,0,0,0.55);
+    }
+    .btn-3d:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn-3d:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(255,255,255,0.15) inset, 0 1px 0 rgba(0,0,0,0.25), 0 3px 8px -3px rgba(0,0,0,0.5); }
+    .btn-flat { border: none; cursor: pointer; transition: transform .12s ease, background .12s ease, filter .12s ease; }
+    .btn-flat:hover { transform: translateY(-1px); filter: brightness(1.12); }
+    .btn-flat:active { transform: translateY(0); }
+    .input-3d {
+      box-shadow: inset 0 1px 3px rgba(0,0,0,0.35);
+      transition: box-shadow .15s ease, border-color .15s ease;
+    }
+    .input-3d:focus { box-shadow: inset 0 1px 2px rgba(0,0,0,0.3), 0 0 0 3px rgba(243,156,18,0.22); border-color: ${T.gold}; }
+    .modal-backdrop { background: rgba(3,5,10,0.75); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+    .modal-card-3d { box-shadow: 0 34px 80px -18px rgba(0,0,0,0.75), 0 6px 20px rgba(0,0,0,0.4), 0 1px 0 rgba(255,255,255,0.04) inset; }
+    .stamp-badge { box-shadow: 0 2px 6px rgba(0,0,0,0.25); }
+    .nav-item { transition: background .15s ease, transform .12s ease; }
+    .nav-item.active { box-shadow: inset 0 1px 0 rgba(255,255,255,0.04), 0 8px 18px -6px rgba(243,156,18,0.2); }
+    .nav-item:hover { transform: translateX(2px); }
+    .avatar-3d { box-shadow: inset 0 1px 1px rgba(255,255,255,0.3), inset 0 -2px 4px rgba(0,0,0,0.25), 0 3px 10px -2px rgba(0,0,0,0.4); }
+    .row-hover { transition: background .12s ease; }
+    .row-hover:hover { background: rgba(255,255,255,0.025); }
+    .funnel-block { transition: transform .12s ease, background .12s ease; cursor: pointer; }
+    .funnel-block:hover { transform: translateY(-2px); background: rgba(255,255,255,0.04); }
+    .login-card-3d { box-shadow: 0 40px 100px -20px rgba(0,0,0,0.8), 0 12px 30px rgba(0,0,0,0.4), 0 1px 0 rgba(255,255,255,0.05) inset; }
+    .progress-fill { transition: width .4s ease; }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-thumb { background: ${T.borderLight}; border-radius: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+  `}</style>
+);
+
+// ---------- small UI atoms ----------
+function StampBadge({ status }) {
+  const s = STATUS_STYLE[status] || STATUS_STYLE["CV Received"];
+  return (
+    <span className="stamp-badge inline-flex items-center rounded" style={{ background: s.bg, color: s.fg, border: `1px dashed ${s.fg}55`, letterSpacing: "0.06em", fontSize: 11, fontWeight: 700, padding: "4px 10px" }}>
+      {s.label}
+    </span>
+  );
+}
+
+function Field({ label, children, span }) {
+  return (
+    <label className={`flex flex-col gap-1 ${span === 2 ? "sm:col-span-2" : ""}`}>
+      <span style={{ fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.04em", color: T.textDim }}>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+const inputCls = "input-3d w-full rounded-md border px-3 py-2 text-sm outline-none";
+const inputStyle = { borderColor: T.border, background: "#0c1220", color: T.text };
+
+function TextInput(props) {
+  return <input {...props} className={inputCls + " " + (props.className || "")} style={{ ...inputStyle, ...(props.style || {}) }} />;
+}
+function SelectInput(props) {
+  return <select {...props} className={inputCls + " " + (props.className || "")} style={{ ...inputStyle, ...(props.style || {}) }} />;
+}
+function TextArea(props) {
+  return <textarea {...props} className={inputCls + " " + (props.className || "")} style={{ ...inputStyle, ...(props.style || {}) }} />;
+}
+function GoldButton({ children, onClick, style, icon: Icon, className = "" }) {
+  return (
+    <button type="button" onClick={onClick} className={"btn-3d flex items-center gap-2 " + className}
+      style={{ fontSize: 13.5, fontWeight: 700, padding: "10px 18px", borderRadius: 10, color: "#1a1305", background: `linear-gradient(160deg, ${T.goldLight}, ${T.gold})`, ...style }}>
+      {Icon && <Icon size={16} />} {children}
+    </button>
+  );
+}
+
+// ================= LOGIN =================
+function LoginScreen({ users, onLogin, bootstrapping }) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+
+  const submit = () => {
+    const u = users.find((x) => x.username.toLowerCase() === username.trim().toLowerCase() && x.password === password);
+    if (u) { setError(""); onLogin(u); }
+    else setError("আইডি অথবা পাসওয়ার্ড সঠিক নয়।");
+  };
+
+  return (
+    <div className="min-h-screen w-full flex items-center justify-center px-4 surface-app">
+      <GlobalStyle />
+      <div style={{ width: "100%", maxWidth: 400 }} className="flex flex-col items-center">
+        <div className="icon-badge-3d flex items-center justify-center" style={{ width: 64, height: 64, borderRadius: 20, background: `linear-gradient(150deg, ${T.goldLight}, ${T.gold})`, marginBottom: 18 }}>
+          <Briefcase size={28} color="#1a1305" />
+        </div>
+        <div className="login-card-3d" style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 20, padding: "30px 30px 24px", width: "100%" }}>
+          <div className="text-center" style={{ marginBottom: 6 }}>
+            <div style={{ fontSize: 24, fontWeight: 800, color: T.text, letterSpacing: "-0.01em" }}>
+              {BRAND_NAME.replace("'s Recruitment Desk", "")}<span style={{ color: T.gold }}>'s Recruitment Desk</span>
+            </div>
+            <div style={{ fontSize: 12, color: T.textMuted, marginTop: 4 }}>{BRAND_SUB}</div>
+          </div>
+          <div style={{ height: 1, margin: "20px 0", background: `linear-gradient(90deg, transparent, ${T.border}, transparent)` }} />
+          {bootstrapping ? (
+            <div className="text-sm py-6 text-center" style={{ color: T.textMuted }}>লোড হচ্ছে…</div>
+          ) : (
+            <div className="flex flex-col gap-4">
+              <Field label="ইউজার আইডি">
+                <TextInput value={username} onChange={(e) => setUsername(e.target.value)} placeholder="username" autoFocus
+                  onKeyDown={(e) => { if (e.key === "Enter") submit(); }} />
+              </Field>
+              <Field label="পাসওয়ার্ড">
+                <TextInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••"
+                  onKeyDown={(e) => { if (e.key === "Enter") submit(); }} />
+              </Field>
+              {error && <div style={{ fontSize: 12, fontWeight: 500, padding: "8px 12px", borderRadius: 8, background: "rgba(239,68,68,0.12)", color: "#f87171" }}>{error}</div>}
+              <GoldButton onClick={submit} style={{ justifyContent: "center", marginTop: 4, padding: "13px 0" }}>লগইন করুন</GoldButton>
+            </div>
+          )}
+          <div style={{ marginTop: 20, fontSize: 10.5, lineHeight: 1.5, background: "rgba(243,156,18,0.08)", border: `1px solid ${T.gold}22`, color: "#dba53e", padding: "9px 12px", borderRadius: 10 }}>
+            <ShieldAlert size={12} className="inline" style={{ marginRight: 6, marginTop: -2 }} />
+            এটি একটি ইন্টারনাল টিম টুল — এন্টারপ্রাইজ-গ্রেড সিকিউরিটি নয়, শুধুমাত্র অনুমোদিত সহকর্মীদের সাথে লগইন তথ্য শেয়ার করুন।
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ================= SIDEBAR =================
+function Sidebar({ tab, setTab, currentUser, onLogout, mobileOpen, setMobileOpen }) {
+  const items = [
+    { id: "dashboard", label: "ড্যাশবোর্ড", icon: LayoutDashboard },
+    { id: "candidates", label: "ক্যান্ডিডেট", icon: Users },
+    { id: "summary", label: "সামারি", icon: FileSpreadsheet },
+    { id: "users", label: "ইউজার", icon: UserPlus },
+    { id: "backup", label: "ব্যাকআপ", icon: Database },
+  ];
+  return (
+    <>
+      {mobileOpen && <div className="fixed inset-0 modal-backdrop" style={{ zIndex: 30 }} onClick={() => setMobileOpen(false)} />}
+      <style>{`
+        .sidebar-fixed { position: fixed; top:0; left:0; height:100%; width:264px; z-index:40; display:flex; flex-direction:column; transition: transform .2s ease; }
+        @media (max-width: 767px) { .sidebar-fixed { transform: translateX(${mobileOpen ? "0" : "-100%"}); } }
+        @media (min-width: 768px) { .sidebar-fixed { transform: none; } }
+      `}</style>
+      <div className="glass-sidebar sidebar-fixed">
+        <div className="flex items-center gap-2.5" style={{ padding: "22px 20px 18px", borderBottom: `1px solid ${T.border}` }}>
+          <div className="icon-badge-3d flex items-center justify-center shrink-0" style={{ width: 38, height: 38, borderRadius: 12, background: `linear-gradient(150deg, ${T.goldLight}, ${T.gold})` }}>
+            <Briefcase size={18} color="#1a1305" />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: 14, color: T.text, lineHeight: 1.2 }}>{BRAND_NAME}</div>
+            <div style={{ fontSize: 10.5, color: T.textDim }}>Ha-Meem Group HR</div>
+          </div>
+        </div>
+        <nav style={{ flex: 1, padding: "16px 12px", display: "flex", flexDirection: "column", gap: 4 }}>
+          {items.map((it) => {
+            const Icon = it.icon;
+            const active = tab === it.id;
+            return (
+              <button key={it.id} type="button" onClick={() => { setTab(it.id); setMobileOpen(false); }} className={"nav-item" + (active ? " active" : "")}
+                style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", borderRadius: 10, background: active ? "rgba(243,156,18,0.1)" : "transparent", color: active ? T.gold : "#A9B1C3", border: active ? `1px solid ${T.gold}33` : "1px solid transparent", cursor: "pointer", textAlign: "left" }}>
+                <Icon size={17} />
+                <span style={{ fontSize: 13.5, fontWeight: 600 }}>{it.label}</span>
+                {active && <ChevronRight size={14} style={{ marginLeft: "auto" }} />}
+              </button>
+            );
+          })}
+        </nav>
+        <div style={{ padding: 16, borderTop: `1px solid ${T.border}` }}>
+          <div className="flex items-center gap-2.5" style={{ marginBottom: 12 }}>
+            <div className="avatar-3d flex items-center justify-center" style={{ width: 32, height: 32, borderRadius: "50%", background: `linear-gradient(150deg, ${T.goldLight}, ${T.gold})`, color: "#1a1305", fontSize: 12, fontWeight: 800 }}>
+              {currentUser.name?.[0]?.toUpperCase() || "U"}
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{currentUser.name}</div>
+              <div style={{ fontSize: 10.5, color: T.textDim, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{currentUser.username}</div>
+            </div>
+          </div>
+          <button type="button" onClick={onLogout} className="btn-flat flex items-center justify-center gap-2" style={{ width: "100%", fontSize: 12, fontWeight: 700, padding: "9px 0", borderRadius: 9, background: "rgba(239,68,68,0.1)", color: "#f87171", border: "1px solid rgba(239,68,68,0.2)" }}>
+            <LogOut size={13} /> লগআউট
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function TopBar({ title, sub, onMenu }) {
+  return (
+    <div className="flex items-center justify-between" style={{ padding: "16px 22px", position: "sticky", top: 0, zIndex: 20, background: "rgba(9,13,22,0.85)", backdropFilter: "blur(8px)", borderBottom: `1px solid ${T.border}` }}>
+      <div className="flex items-center gap-3">
+        <button type="button" className="md-hide" onClick={onMenu} style={{ padding: 7, borderRadius: 8, background: T.card, border: `1px solid ${T.border}`, cursor: "pointer", color: T.text }}>
+          <LayoutDashboard size={16} />
+        </button>
+        <div>
+          <div style={{ fontWeight: 800, fontSize: 18, color: T.text }}>{title}</div>
+          {sub && <div style={{ fontSize: 12, color: T.textMuted }}>{sub}</div>}
+        </div>
+      </div>
+      <style>{`@media (min-width: 768px) { .md-hide { display: none; } }`}</style>
+    </div>
+  );
+}
+
+// ================= VACANCY FUNNEL (Dashboard) =================
+function VacancyFunnel({ targets, candidates, onManage, onBreakdown }) {
+  return (
+    <div className="card-3d" style={{ padding: 20 }}>
+      <div className="flex flex-wrap items-center justify-between gap-3" style={{ marginBottom: 16 }}>
+        <div className="flex items-center gap-2">
+          <Target size={17} color={T.gold} />
+          <div>
+            <div style={{ fontSize: 14.5, fontWeight: 700, color: T.text }}>ভ্যাকান্সি ফানেল</div>
+            <div style={{ fontSize: 11, color: T.textDim }}>স্ট্যাটাস ব্লকে ক্লিক করলে ডিটেইল দেখা যাবে</div>
+          </div>
+        </div>
+        <button type="button" onClick={onManage} className="btn-flat flex items-center gap-1.5" style={{ fontSize: 12, fontWeight: 700, padding: "8px 14px", borderRadius: 9, background: "rgba(243,156,18,0.1)", color: T.gold, border: `1px solid ${T.gold}33` }}>
+          <Settings2 size={13} /> টার্গেট ম্যানেজ করুন
+        </button>
+      </div>
+
+      {targets.length === 0 ? (
+        <div style={{ fontSize: 12.5, padding: "24px 0", textAlign: "center", color: T.textDim }}>
+          এখনো কোনো ভ্যাকান্সি টার্গেট সেট করা হয়নি — "টার্গেট ম্যানেজ করুন" চেপে যোগ করুন।
+        </div>
+      ) : (
+        <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
+          {targets.map((t) => {
+            const matched = candidates.filter((c) => c.appliedPosition.trim().toLowerCase() === t.position.trim().toLowerCase());
+            const counts = { sourced: 0, active: 0, selected: 0, rejected: 0 };
+            matched.forEach((c) => { counts[bucketOf(c.status)]++; });
+            const pct = t.targetCount > 0 ? Math.min(100, Math.round((counts.selected / t.targetCount) * 100)) : 0;
+            return (
+              <div key={t.id} style={{ background: "#0c1220", border: `1px solid ${T.border}`, borderRadius: 14, padding: 14 }}>
+                <div className="flex items-start justify-between" style={{ marginBottom: 10 }}>
+                  <div>
+                    <div style={{ fontSize: 13.5, fontWeight: 700, color: T.text }}>{t.position}</div>
+                    <div style={{ fontSize: 11, color: T.textDim }}>{t.department || "—"}</div>
+                  </div>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, padding: "3px 9px", borderRadius: 999, background: "rgba(243,156,18,0.12)", color: T.gold, border: `1px solid ${T.gold}33` }}>টার্গেট: {t.targetCount}</span>
+                </div>
+                <div style={{ width: "100%", height: 7, borderRadius: 999, background: T.border, overflow: "hidden", marginBottom: 12 }}>
+                  <div className="progress-fill" style={{ height: "100%", width: `${pct}%`, borderRadius: 999, background: `linear-gradient(90deg, ${T.goldLight}, ${T.gold})` }} />
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {["sourced", "active", "selected", "rejected"].map((b) => (
+                    <div key={b} onClick={() => onBreakdown(t, b)} className="funnel-block" style={{ background: "#0a0f1a", borderRadius: 9, padding: "7px 4px", textAlign: "center" }}>
+                      <div style={{ fontSize: 9, color: T.textDim, textTransform: "uppercase" }}>{BUCKET_LABEL[b]}</div>
+                      <div style={{ fontSize: 15, fontWeight: 800, color: BUCKET_COLOR[b] }}>{counts[b]}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TargetModal({ targets, onSave, onClose }) {
+  const [list, setList] = useState(targets);
+  const [draft, setDraft] = useState(emptyTarget());
+
+  const addTarget = () => {
+    if (!draft.position.trim()) return;
+    setList((p) => [...p, draft]);
+    setDraft(emptyTarget());
+  };
+  const removeTarget = (id) => setList((p) => p.filter((t) => t.id !== id));
+  const save = () => onSave(list);
+
+  return (
+    <div className="modal-backdrop" style={{ position: "fixed", inset: 0, zIndex: 55, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+      <div className="modal-card-3d" style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 16, width: "100%", maxWidth: 560, maxHeight: "88vh", overflowY: "auto" }}>
+        <div className="flex items-center justify-between" style={{ padding: "16px 22px", borderBottom: `1px solid ${T.border}` }}>
+          <div style={{ fontWeight: 700, fontSize: 15, color: T.text }}>ভ্যাকান্সি টার্গেট ম্যানেজ করুন</div>
+          <button type="button" onClick={onClose} style={{ background: "transparent", border: "none", cursor: "pointer" }}><X size={19} color={T.textMuted} /></button>
+        </div>
+        <div style={{ padding: 22 }} className="flex flex-col gap-4">
+          <div className="grid sm:grid-cols-2 gap-3">
+            <Field label="Department">
+              <SelectInput value={draft.department} onChange={(e) => setDraft((p) => ({ ...p, department: e.target.value }))}>
+                <option value="">নির্বাচন করুন</option>
+                {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
+              </SelectInput>
+            </Field>
+            <Field label="Position *"><TextInput value={draft.position} onChange={(e) => setDraft((p) => ({ ...p, position: e.target.value }))} placeholder="যেমনঃ HR Officer" /></Field>
+            <Field label="Required Count (Target) *"><TextInput type="number" min={1} value={draft.targetCount} onChange={(e) => setDraft((p) => ({ ...p, targetCount: Number(e.target.value) || 1 }))} /></Field>
+          </div>
+          <GoldButton onClick={addTarget} icon={Plus} style={{ alignSelf: "flex-start" }}>টার্গেট যোগ করুন</GoldButton>
+
+          <div style={{ height: 1, background: T.border, margin: "6px 0" }} />
+          <div style={{ fontSize: 11.5, fontWeight: 700, color: T.textDim, textTransform: "uppercase" }}>বর্তমান টার্গেটসমূহ</div>
+          {list.length === 0 ? (
+            <div style={{ fontSize: 12.5, color: T.textDim, padding: "10px 0" }}>কোনো টার্গেট নেই।</div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {list.map((t) => (
+                <div key={t.id} className="flex items-center gap-3" style={{ background: "#0c1220", border: `1px solid ${T.border}`, borderRadius: 10, padding: "9px 12px" }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{t.position}</div>
+                    <div style={{ fontSize: 11, color: T.textDim }}>{t.department || "—"} · টার্গেট {t.targetCount}</div>
+                  </div>
+                  <Trash2 size={14} className="cursor-pointer" style={{ color: "#f87171" }} onClick={() => removeTarget(t.id)} />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="flex items-center gap-3" style={{ padding: "14px 22px", borderTop: `1px solid ${T.border}` }}>
+          <div style={{ flex: 1 }} />
+          <button type="button" onClick={onClose} className="btn-flat" style={{ fontSize: 13, fontWeight: 600, padding: "9px 16px", borderRadius: 9, background: T.border, color: T.text }}>বাতিল</button>
+          <GoldButton onClick={save} icon={Save}>সেভ করুন</GoldButton>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BreakdownModal({ filter, candidates, onClose }) {
+  const list = candidates.filter((c) => c.appliedPosition.trim().toLowerCase() === filter.target.position.trim().toLowerCase() && bucketOf(c.status) === filter.bucket);
+  const exportList = () => {
+    const rows = list.map((c, i) => ({
+      SL: i + 1, Name: c.name, "Current Organization": c.currentOrganization,
+      "Experience": c.totalExperience, "Negotiated Salary": c.negotiatedSalary,
+      "Interview Date": c.interviewDate ? fmtDate(c.interviewDate) : "", Remarks: c.remarks,
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Breakdown");
+    XLSX.writeFile(wb, `${filter.target.position}_${filter.bucket}.xlsx`);
+  };
+  return (
+    <div className="modal-backdrop" style={{ position: "fixed", inset: 0, zIndex: 55, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+      <div className="modal-card-3d" style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 16, width: "100%", maxWidth: 780, maxHeight: "88vh", overflowY: "auto" }}>
+        <div className="flex items-center justify-between" style={{ padding: "16px 22px", borderBottom: `1px solid ${T.border}` }}>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 15, color: T.text }}>{filter.target.position} — {BUCKET_LABEL[filter.bucket]}</div>
+            <div style={{ fontSize: 11.5, color: T.textDim }}>{list.length}টি ক্যান্ডিডেট মিলেছে</div>
+          </div>
+          <button type="button" onClick={onClose} style={{ background: "transparent", border: "none", cursor: "pointer" }}><X size={19} color={T.textMuted} /></button>
+        </div>
+        <div style={{ padding: 16, overflowX: "auto" }}>
+          <table style={{ minWidth: "100%", fontSize: 12, borderCollapse: "collapse" }}>
+            <thead>
+              <tr style={{ background: "#0c1220" }}>
+                {["SL", "Name", "Current Organization", "Experience", "Negotiated Salary", "Interview Date", "Remarks"].map((h) => (
+                  <th key={h} style={{ padding: "9px 12px", textAlign: "left", fontWeight: 700, color: T.textMuted, whiteSpace: "nowrap" }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {list.length === 0 ? (
+                <tr><td colSpan={7} style={{ textAlign: "center", padding: "30px 0", color: T.textDim }}>কোনো ডেটা নেই</td></tr>
+              ) : list.map((c, i) => (
+                <tr key={c.id} style={{ borderTop: `1px solid ${T.border}` }}>
+                  <td style={{ padding: "8px 12px", color: T.text }}>{i + 1}</td>
+                  <td style={{ padding: "8px 12px", color: T.text, fontWeight: 600 }}>{c.name}</td>
+                  <td style={{ padding: "8px 12px", color: T.textMuted }}>{c.currentOrganization || "—"}</td>
+                  <td style={{ padding: "8px 12px", color: T.textMuted }}>{c.totalExperience || "—"}</td>
+                  <td style={{ padding: "8px 12px", color: T.gold }}>{c.negotiatedSalary || "—"}</td>
+                  <td style={{ padding: "8px 12px", color: T.textMuted }}>{c.interviewDate ? fmtDate(c.interviewDate) : "—"}</td>
+                  <td style={{ padding: "8px 12px", color: T.textMuted }}>{c.remarks || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex items-center gap-3" style={{ padding: "14px 22px", borderTop: `1px solid ${T.border}` }}>
+          <div style={{ flex: 1 }} />
+          <button type="button" onClick={onClose} className="btn-flat" style={{ fontSize: 13, fontWeight: 600, padding: "9px 16px", borderRadius: 9, background: T.border, color: T.text }}>বন্ধ করুন</button>
+          <GoldButton onClick={exportList} icon={Download}>এই লিস্ট এক্সপোর্ট করুন</GoldButton>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ================= DASHBOARD =================
+function ScheduleList({ title, list, empty, accent }) {
+  return (
+    <div className="card-3d" style={{ padding: 16 }}>
+      <div className="flex items-center gap-2" style={{ marginBottom: 12 }}>
+        <div style={{ width: 6, height: 20, borderRadius: 4, background: accent }} />
+        <div style={{ fontSize: 13.5, fontWeight: 700, color: T.text }}>{title}</div>
+        <span style={{ marginLeft: "auto", fontSize: 11, fontWeight: 700, padding: "2px 9px", borderRadius: 999, background: T.border, color: T.textMuted }}>{list.length}</span>
+      </div>
+      {list.length === 0 ? (
+        <div style={{ fontSize: 12, padding: "26px 0", textAlign: "center", color: T.textDim }}>{empty}</div>
+      ) : (
+        <div>
+          {list.map((c) => (
+            <div key={c.id} className="flex items-center gap-3" style={{ padding: "10px 0", borderTop: `1px solid ${T.border}` }}>
+              <div className="avatar-3d flex items-center justify-center shrink-0" style={{ width: 36, height: 36, borderRadius: "50%", background: "linear-gradient(150deg, #2b3a55, #1c2740)", color: "#93c5fd", fontSize: 12, fontWeight: 700 }}>
+                {c.name?.[0]?.toUpperCase() || "?"}
+              </div>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 600, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name || "নাম নেই"}</div>
+                <div style={{ fontSize: 11, color: T.textDim, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.appliedPosition || "—"} {c.interviewTime ? `· ${c.interviewTime}` : ""}</div>
+              </div>
+              <StampBadge status={c.status} />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StatCard({ icon: Icon, label, value, color }) {
+  return (
+    <div className="card-3d flex items-center gap-3" style={{ padding: 16 }}>
+      <div className="icon-badge-3d flex items-center justify-center shrink-0" style={{ width: 44, height: 44, borderRadius: 12, background: `linear-gradient(150deg, ${color}, ${color}AA)` }}>
+        <Icon size={19} color="#fff" />
+      </div>
+      <div>
+        <div style={{ fontSize: 22, fontWeight: 800, color: T.text, lineHeight: 1.1 }}>{value}</div>
+        <div style={{ fontSize: 11, color: T.textDim }}>{label}</div>
+      </div>
+    </div>
+  );
+}
+
+function Dashboard({ candidates, targets, onOpenAdd, onManageTargets, onBreakdown }) {
+  const today = todayStr();
+  const tomorrow = addDays(today, 1);
+  const todays = candidates.filter((c) => c.interviewDate === today).sort((a, b) => (a.interviewTime || "").localeCompare(b.interviewTime || ""));
+  const tomorrows = candidates.filter((c) => c.interviewDate === tomorrow).sort((a, b) => (a.interviewTime || "").localeCompare(b.interviewTime || ""));
+  const upcoming = candidates.filter((c) => c.interviewDate && c.interviewDate > tomorrow).sort((a, b) => a.interviewDate.localeCompare(b.interviewDate)).slice(0, 12);
+
+  const weekAhead = addDays(today, 7);
+  const pendingThisWeek = candidates.filter((c) => c.interviewDate && c.interviewDate >= today && c.interviewDate <= weekAhead).length;
+  const selected = candidates.filter((c) => c.status === "Selected").length;
+  const openPipeline = candidates.filter((c) => !["Selected", "Rejected"].includes(c.status)).length;
+
+  return (
+    <div style={{ padding: "22px 22px 34px" }} className="flex flex-col gap-6">
+      <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
+        <StatCard icon={Users} label="মোট ক্যান্ডিডেট" value={candidates.length} color="#3b82f6" />
+        <StatCard icon={Clock} label="এই সপ্তাহে ইন্টারভিউ" value={pendingThisWeek} color={T.gold} />
+        <StatCard icon={Award} label="সিলেক্টেড" value={selected} color="#22c55e" />
+        <StatCard icon={Briefcase} label="পাইপলাইনে আছে" value={openPipeline} color="#a855f7" />
+      </div>
+
+      <VacancyFunnel targets={targets} candidates={candidates} onManage={onManageTargets} onBreakdown={onBreakdown} />
+
+      <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}>
+        <ScheduleList title="আজকের ইন্টারভিউ" list={todays} empty="আজ কোনো ইন্টারভিউ নেই" accent="#3b82f6" />
+        <ScheduleList title="আগামীকালের ইন্টারভিউ" list={tomorrows} empty="আগামীকাল কোনো ইন্টারভিউ নেই" accent={T.gold} />
+        <ScheduleList title="পরবর্তী ইন্টারভিউসমূহ" list={upcoming} empty="নির্ধারিত ইন্টারভিউ নেই" accent="#a855f7" />
+      </div>
+      <GoldButton onClick={onOpenAdd} icon={Plus} style={{ alignSelf: "flex-start" }}>নতুন ক্যান্ডিডেট যোগ করুন</GoldButton>
+    </div>
+  );
+}
+
+// ================= CANDIDATE FORM =================
+function ChipInput({ values, onChange, placeholder }) {
+  const [val, setVal] = useState("");
+  const add = () => { const v = val.trim(); if (v && !values.includes(v)) onChange([...values, v]); setVal(""); };
+  return (
+    <div>
+      <div className="flex gap-2">
+        <TextInput value={val} onChange={(e) => setVal(e.target.value)} placeholder={placeholder}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
+        <button type="button" onClick={add} className="btn-flat" style={{ padding: "0 14px", borderRadius: 9, fontSize: 13, fontWeight: 700, background: "rgba(59,130,246,0.12)", color: "#60a5fa" }}>যোগ</button>
+      </div>
+      {values.length > 0 && (
+        <div className="flex flex-wrap gap-1.5" style={{ marginTop: 8 }}>
+          {values.map((v, i) => (
+            <span key={i} className="inline-flex items-center gap-1 rounded-full" style={{ fontSize: 12, fontWeight: 500, padding: "5px 10px", background: T.border, color: T.text }}>
+              {v}
+              <X size={12} className="cursor-pointer" onClick={() => onChange(values.filter((_, idx) => idx !== i))} />
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SectionTitle({ icon: Icon, children }) {
+  return <div className="flex items-center gap-2" style={{ marginBottom: 12, fontSize: 13.5, fontWeight: 700, color: T.gold }}><Icon size={15} /> {children}</div>;
+}
+
+function CandidateForm({ initial, onSave, onClose, onDelete, currentUser }) {
+  const [c, setC] = useState(initial);
+  const [callDraft, setCallDraft] = useState({ date: todayStr(), calledBy: currentUser.name, feedback: "", followupDate: "" });
+  const set = (k, v) => setC((p) => ({ ...p, [k]: v }));
+
+  const addCall = () => {
+    if (!callDraft.feedback.trim()) return;
+    setC((p) => ({ ...p, calls: [...p.calls, { ...callDraft, id: "call_" + Date.now() }] }));
+    setCallDraft({ date: todayStr(), calledBy: currentUser.name, feedback: "", followupDate: "" });
+  };
+  const removeCall = (id) => setC((p) => ({ ...p, calls: p.calls.filter((x) => x.id !== id) }));
+  const submit = () => { if (!c.name.trim()) return; onSave(c); };
+
+  return (
+    <div className="modal-backdrop" style={{ position: "fixed", inset: 0, zIndex: 50, display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
+      <style>{`@media (min-width: 768px) { .modal-pad { padding: 24px; } .modal-box { max-width: 780px; border-radius: 16px; max-height: 92vh; } }`}</style>
+      <div className="modal-pad" style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div className="modal-box modal-card-3d flex flex-col" style={{ background: T.card, border: `1px solid ${T.border}`, width: "100%", height: "100%", maxHeight: "100vh", overflowY: "auto" }}>
+          <div className="flex items-center justify-between" style={{ padding: "16px 24px", position: "sticky", top: 0, zIndex: 10, background: T.sidebar, borderBottom: `1px solid ${T.border}` }}>
+            <div style={{ fontWeight: 700, fontSize: 16, color: T.text }}>{initial.name ? "ক্যান্ডিডেট এডিট" : "নতুন ক্যান্ডিডেট"}</div>
+            <button type="button" onClick={onClose} style={{ background: "transparent", border: "none", cursor: "pointer" }}><X size={20} color={T.textMuted} /></button>
+          </div>
+
+          <div style={{ padding: 24 }} className="flex flex-col gap-6">
+            <section>
+              <SectionTitle icon={Users}>মৌলিক তথ্য</SectionTitle>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <Field label="নাম *"><TextInput required value={c.name} onChange={(e) => set("name", e.target.value)} /></Field>
+                <Field label="ফোন"><TextInput value={c.phone} onChange={(e) => set("phone", e.target.value)} /></Field>
+                <Field label="ইমেইল"><TextInput value={c.email} onChange={(e) => set("email", e.target.value)} /></Field>
+                <Field label="জন্ম তারিখ"><TextInput type="date" value={c.dob} onChange={(e) => set("dob", e.target.value)} /></Field>
+                <Field label="Applied Position *"><TextInput required value={c.appliedPosition} onChange={(e) => set("appliedPosition", e.target.value)} /></Field>
+                <Field label="Department">
+                  <SelectInput value={c.department} onChange={(e) => set("department", e.target.value)}>
+                    <option value="">নির্বাচন করুন</option>
+                    {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                  </SelectInput>
+                </Field>
+                <Field label="CV Source"><TextInput value={c.cvSource} onChange={(e) => set("cvSource", e.target.value)} placeholder="BDJobs / Referral / LinkedIn…" /></Field>
+                <Field label="Applied Date"><TextInput type="date" value={c.appliedDate} onChange={(e) => set("appliedDate", e.target.value)} /></Field>
+              </div>
+            </section>
+
+            <section>
+              <SectionTitle icon={GraduationCap}>শিক্ষা ও অভিজ্ঞতা</SectionTitle>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <Field label="Highest Education"><TextInput value={c.highestEducation} onChange={(e) => set("highestEducation", e.target.value)} placeholder="BBA / MBA / HSC…" /></Field>
+                <Field label="Educational Institute"><TextInput value={c.educationalInstitute} onChange={(e) => set("educationalInstitute", e.target.value)} /></Field>
+                <Field label="Total Year of Experience"><TextInput value={c.totalExperience} onChange={(e) => set("totalExperience", e.target.value)} placeholder="যেমনঃ ৫ বছর" /></Field>
+              </div>
+            </section>
+
+            <section>
+              <SectionTitle icon={Building2}>বর্তমান কর্মস্থল</SectionTitle>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <Field label="Current Position"><TextInput value={c.currentPosition} onChange={(e) => set("currentPosition", e.target.value)} /></Field>
+                <Field label="Current Organization"><TextInput value={c.currentOrganization} onChange={(e) => set("currentOrganization", e.target.value)} /></Field>
+              </div>
+            </section>
+
+            <section>
+              <SectionTitle icon={Wallet}>স্যালারি ও ইন্টারভিউ</SectionTitle>
+              <div className="grid sm:grid-cols-3 gap-3">
+                <Field label="Present Salary"><TextInput value={c.presentSalary} onChange={(e) => set("presentSalary", e.target.value)} /></Field>
+                <Field label="Expected Salary"><TextInput value={c.expectedSalary} onChange={(e) => set("expectedSalary", e.target.value)} /></Field>
+                <Field label="Negotiated Salary"><TextInput value={c.negotiatedSalary} onChange={(e) => set("negotiatedSalary", e.target.value)} /></Field>
+                <Field label="Interview Date"><TextInput type="date" value={c.interviewDate} onChange={(e) => set("interviewDate", e.target.value)} /></Field>
+                <Field label="Interview Time"><TextInput type="time" value={c.interviewTime} onChange={(e) => set("interviewTime", e.target.value)} /></Field>
+                <Field label="Interview Type">
+                  <SelectInput value={c.interviewType} onChange={(e) => set("interviewType", e.target.value)}>
+                    {INTERVIEW_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </SelectInput>
+                </Field>
+                <Field label="Status">
+                  <SelectInput value={c.status} onChange={(e) => set("status", e.target.value)}>
+                    {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </SelectInput>
+                </Field>
+                <Field label="Interviewer(s)" span={2}>
+                  <ChipInput values={c.interviewers} onChange={(v) => set("interviewers", v)} placeholder="নাম লিখে Enter/যোগ চাপুন" />
+                </Field>
+              </div>
+            </section>
+
+            <section>
+              <SectionTitle icon={MessageSquare}>মন্তব্য</SectionTitle>
+              <TextArea rows={2} value={c.remarks} onChange={(e) => set("remarks", e.target.value)} placeholder="Remarks…" />
+            </section>
+
+            <section>
+              <SectionTitle icon={Phone}>কল লগ</SectionTitle>
+              <div className="rounded-md" style={{ background: "#0c1220", border: `1px solid ${T.border}`, padding: 12, marginBottom: 12 }}>
+                <div className="grid sm:grid-cols-4 gap-2">
+                  <TextInput type="date" value={callDraft.date} onChange={(e) => setCallDraft((p) => ({ ...p, date: e.target.value }))} />
+                  <TextInput value={callDraft.calledBy} onChange={(e) => setCallDraft((p) => ({ ...p, calledBy: e.target.value }))} placeholder="কে কল করেছে" />
+                  <TextInput value={callDraft.feedback} onChange={(e) => setCallDraft((p) => ({ ...p, feedback: e.target.value }))} placeholder="ফিডব্যাক" />
+                  <TextInput type="date" value={callDraft.followupDate} onChange={(e) => setCallDraft((p) => ({ ...p, followupDate: e.target.value }))} placeholder="পরবর্তী ফলোআপ" />
+                </div>
+                <button type="button" onClick={addCall} className="btn-flat" style={{ marginTop: 10, fontSize: 12, fontWeight: 700, padding: "7px 14px", borderRadius: 8, color: "#fff", background: "#3b82f6" }}>কল এন্ট্রি যোগ করুন</button>
+              </div>
+              {c.calls.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  {c.calls.slice().reverse().map((call) => (
+                    <div key={call.id} className="flex items-start gap-2" style={{ fontSize: 12, background: "#0c1220", border: `1px solid ${T.border}`, borderRadius: 8, padding: "9px 12px" }}>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontWeight: 600, color: T.text }}>{fmtDate(call.date)} · {call.calledBy || "—"}</div>
+                        <div style={{ color: T.textMuted }}>{call.feedback}</div>
+                        {call.followupDate && <div style={{ color: T.gold }}>পরবর্তী ফলোআপ: {fmtDate(call.followupDate)}</div>}
+                      </div>
+                      <Trash2 size={13} className="cursor-pointer" style={{ color: "#f87171", marginTop: 2 }} onClick={() => removeCall(call.id)} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+
+          <div className="flex items-center gap-3" style={{ padding: "16px 24px", position: "sticky", bottom: 0, background: T.card, borderTop: `1px solid ${T.border}` }}>
+            {onDelete && (
+              <button type="button" onClick={() => onDelete(c.id)} className="btn-flat flex items-center gap-1.5" style={{ fontSize: 12, fontWeight: 700, padding: "9px 14px", borderRadius: 9, color: "#f87171", background: "rgba(239,68,68,0.1)" }}>
+                <Trash2 size={13} /> ডিলিট
+              </button>
+            )}
+            <div style={{ flex: 1 }} />
+            <button type="button" onClick={onClose} className="btn-flat" style={{ fontSize: 13.5, fontWeight: 600, padding: "10px 18px", borderRadius: 9, background: T.border, color: T.text }}>বাতিল</button>
+            <GoldButton onClick={submit} icon={Save}>সেভ করুন</GoldButton>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ================= CANDIDATES LIST =================
+function CandidatesView({ candidates, onOpenAdd, onOpenEdit }) {
+  const [q, setQ] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const filtered = candidates.filter((c) => {
+    const matchQ = !q || [c.name, c.appliedPosition, c.department, c.currentOrganization].join(" ").toLowerCase().includes(q.toLowerCase());
+    const matchS = !statusFilter || c.status === statusFilter;
+    return matchQ && matchS;
+  });
+
+  return (
+    <div style={{ padding: "22px 22px 34px" }} className="flex flex-col gap-4">
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div style={{ position: "relative", flex: 1 }}>
+          <Search size={15} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: T.textDim }} />
+          <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="নাম, পজিশন বা প্রতিষ্ঠান দিয়ে খুঁজুন…" style={{ paddingLeft: 34 }} />
+        </div>
+        <SelectInput value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={{ width: "100%", maxWidth: 210 }}>
+          <option value="">সব স্ট্যাটাস</option>
+          {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+        </SelectInput>
+        <GoldButton onClick={onOpenAdd} icon={Plus} className="justify-center" style={{ whiteSpace: "nowrap" }}>নতুন</GoldButton>
+      </div>
+
+      <div className="card-3d" style={{ overflow: "hidden" }}>
+        {filtered.length === 0 ? (
+          <div style={{ fontSize: 13, padding: "56px 0", textAlign: "center", color: T.textDim }}>কোনো ক্যান্ডিডেট পাওয়া যায়নি</div>
+        ) : (
+          <div>
+            {filtered.map((c, i) => (
+              <div key={c.id} onClick={() => onOpenEdit(c)} className="row-hover flex items-center gap-3 cursor-pointer" style={{ padding: "13px 16px", borderTop: i === 0 ? "none" : `1px solid ${T.border}` }}>
+                <div className="avatar-3d flex items-center justify-center shrink-0" style={{ width: 38, height: 38, borderRadius: "50%", background: "linear-gradient(150deg, #2b3a55, #1c2740)", color: "#93c5fd", fontSize: 13, fontWeight: 700 }}>
+                  {c.name?.[0]?.toUpperCase() || "?"}
+                </div>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 600, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name || "নাম নেই"}</div>
+                  <div style={{ fontSize: 11.5, color: T.textDim, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {c.appliedPosition || "—"} {c.department ? `· ${c.department}` : ""} {c.interviewDate ? `· ইন্টারভিউ ${fmtDate(c.interviewDate)}` : ""}
+                  </div>
+                </div>
+                <StampBadge status={c.status} />
+                <ChevronRight size={16} style={{ color: T.textDim }} />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ================= SUMMARY =================
+const SUMMARY_HEADERS = ["SL", "Name", "Applied Position", "Department", "Date of Birth", "Highest Education", "Educational Institute", "Total Year of Experience", "Current Position", "Current Organization", "Present Salary", "Expected Salary", "Negotiated Salary", "Interview Date", "Interview Type", "Remarks"];
+
+function toSummaryRows(list) {
+  return list.map((c, i) => ({
+    "SL": i + 1, "Name": c.name, "Applied Position": c.appliedPosition, "Department": c.department,
+    "Date of Birth": c.dob ? fmtDate(c.dob) : "", "Highest Education": c.highestEducation, "Educational Institute": c.educationalInstitute,
+    "Total Year of Experience": c.totalExperience, "Current Position": c.currentPosition, "Current Organization": c.currentOrganization,
+    "Present Salary": c.presentSalary, "Expected Salary": c.expectedSalary, "Negotiated Salary": c.negotiatedSalary,
+    "Interview Date": c.interviewDate ? fmtDate(c.interviewDate) : "", "Interview Type": c.interviewType, "Remarks": c.remarks,
+  }));
+}
+
+function SummaryView({ candidates }) {
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const filtered = useMemo(() => candidates.filter((c) => c.interviewDate).filter((c) => (!from || c.interviewDate >= from) && (!to || c.interviewDate <= to)).sort((a, b) => a.interviewDate.localeCompare(b.interviewDate)), [candidates, from, to]);
+  const rows = toSummaryRows(filtered);
+
+  const exportExcel = () => {
+    const ws = XLSX.utils.json_to_sheet(rows, { header: SUMMARY_HEADERS });
+    ws["!cols"] = SUMMARY_HEADERS.map((h) => ({ wch: Math.max(12, h.length + 2) }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Interview Summary");
+    const range = from || to ? `${from || "start"}_to_${to || "now"}` : "all";
+    XLSX.writeFile(wb, `Interview_Summary_${range}.xlsx`);
+  };
+
+  return (
+    <div style={{ padding: "22px 22px 34px" }} className="flex flex-col gap-4">
+      <div className="card-3d flex flex-wrap items-end gap-3" style={{ padding: 16 }}>
+        <Field label="তারিখ থেকে"><TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+        <Field label="তারিখ পর্যন্ত"><TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+        {(from || to) && (
+          <button type="button" onClick={() => { setFrom(""); setTo(""); }} className="btn-flat" style={{ fontSize: 12, fontWeight: 600, padding: "9px 12px", borderRadius: 8, background: T.border, color: T.text }}>ফিল্টার মুছুন</button>
+        )}
+        <div style={{ flex: 1 }} />
+        <div style={{ fontSize: 12, fontWeight: 600, alignSelf: "center", color: T.textMuted }}>{filtered.length}টি রেকর্ড</div>
+        <GoldButton onClick={exportExcel} icon={Download}>এক্সেল ডাউনলোড</GoldButton>
+      </div>
+
+      <div className="card-3d" style={{ overflow: "auto" }}>
+        <table style={{ minWidth: "100%", fontSize: 12, borderCollapse: "collapse" }}>
+          <thead>
+            <tr style={{ background: T.sidebar }}>
+              {SUMMARY_HEADERS.map((h) => (
+                <th key={h} style={{ padding: "11px 14px", textAlign: "left", fontWeight: 700, whiteSpace: "nowrap", color: T.gold }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <tr><td colSpan={SUMMARY_HEADERS.length} style={{ textAlign: "center", padding: "44px 0", color: T.textDim }}>কোনো ডেটা নেই</td></tr>
+            ) : rows.map((r, i) => (
+              <tr key={i} style={{ background: i % 2 ? "#0d1420" : "transparent", borderTop: `1px solid ${T.border}` }}>
+                {SUMMARY_HEADERS.map((h) => (
+                  <td key={h} style={{ padding: "9px 14px", whiteSpace: "nowrap", color: T.text }}>{r[h] || "—"}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ================= USERS =================
+function UsersView({ users, onAdd, onRemove, currentUser }) {
+  const [form, setForm] = useState({ username: "", password: "", name: "" });
+  const [error, setError] = useState("");
+
+  const submit = () => {
+    if (!form.username.trim() || !form.password.trim() || !form.name.trim()) return;
+    if (users.some((u) => u.username.toLowerCase() === form.username.trim().toLowerCase())) { setError("এই ইউজার আইডি আগে থেকেই আছে।"); return; }
+    onAdd({ username: form.username.trim(), password: form.password, name: form.name.trim() });
+    setForm({ username: "", password: "", name: "" });
+    setError("");
+  };
+
+  return (
+    <div style={{ padding: "22px 22px 34px", maxWidth: 720 }} className="flex flex-col gap-5">
+      <div className="rounded-lg" style={{ background: "rgba(243,156,18,0.08)", border: `1px solid ${T.gold}22`, color: "#dba53e", fontSize: 12.5, padding: 14 }}>
+        <ShieldAlert size={13} className="inline" style={{ marginRight: 6, marginTop: -2 }} />
+        সব ইউজারের একই এক্সেস থাকবে (এডমিন/মেম্বার আলাদা নয়)। এটি প্লেইন-টেক্সট পাসওয়ার্ড ব্যবহার করে — শুধুমাত্র বিশ্বস্ত টিম মেম্বারদের যোগ করুন।
+      </div>
+      <div className="card-3d flex flex-col gap-3" style={{ padding: 18 }}>
+        <div style={{ fontSize: 13.5, fontWeight: 700, color: T.text }}>নতুন ইউজার যোগ করুন</div>
+        <div className="grid sm:grid-cols-3 gap-3">
+          <Field label="নাম"><TextInput value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} /></Field>
+          <Field label="ইউজার আইডি"><TextInput value={form.username} onChange={(e) => setForm((p) => ({ ...p, username: e.target.value }))} /></Field>
+          <Field label="পাসওয়ার্ড"><TextInput value={form.password} onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))} /></Field>
+        </div>
+        {error && <div style={{ fontSize: 12, fontWeight: 500, color: "#f87171" }}>{error}</div>}
+        <GoldButton onClick={submit} icon={UserPlus} style={{ alignSelf: "flex-start" }}>যোগ করুন</GoldButton>
+      </div>
+
+      <div className="card-3d" style={{ overflow: "hidden" }}>
+        {users.map((u, i) => (
+          <div key={u.username} className="flex items-center gap-3" style={{ padding: "13px 16px", borderTop: i === 0 ? "none" : `1px solid ${T.border}` }}>
+            <div className="avatar-3d flex items-center justify-center" style={{ width: 32, height: 32, borderRadius: "50%", background: "linear-gradient(150deg, #2b3a55, #1c2740)", color: "#93c5fd", fontSize: 12, fontWeight: 700 }}>{u.name[0]?.toUpperCase()}</div>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 600, color: T.text }}>{u.name} {u.username === currentUser.username && <span style={{ fontSize: 10, fontWeight: 700, marginLeft: 4, padding: "2px 7px", borderRadius: 6, background: "rgba(34,197,94,0.14)", color: "#4ade80" }}>YOU</span>}</div>
+              <div style={{ fontSize: 11, color: T.textDim }}>@{u.username}</div>
+            </div>
+            {users.length > 1 && u.username !== currentUser.username && (
+              <Trash2 size={14} className="cursor-pointer" style={{ color: "#f87171" }} onClick={() => onRemove(u.username)} />
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ================= BACKUP =================
+function BackupView({ candidates, users, targets, onImport }) {
+  const fileRef = useRef(null);
+  const [msg, setMsg] = useState("");
+  const [fileMsg, setFileMsg] = useState("");
+  const [fileConnected, setFileConnected] = useState(false);
+
+  const exportJson = () => {
+    const payload = { exportedAt: new Date().toISOString(), candidates, targets, users: users.map((u) => ({ username: u.username, name: u.name })) };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `recruitment-backup-${todayStr()}.json`;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const doConnectFile = async () => {
+    const res = await connectBackupFile();
+    if (res.ok) { setFileConnected(true); setFileMsg("✅ কানেক্ট হয়েছে — এখন থেকে প্রতিটা সেভে এই ফাইলটাও অটো-আপডেট হবে।"); }
+    else { setFileMsg("⚠️ " + res.error); }
+  };
+
+  const handleFile = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const data = JSON.parse(reader.result);
+        if (!Array.isArray(data.candidates)) throw new Error("invalid");
+        setMsg("সেভ হচ্ছে…");
+        const ok = await onImport(data.candidates, Array.isArray(data.targets) ? data.targets : []);
+        if (ok) setMsg(`✅ সফলভাবে ${data.candidates.length}টি ক্যান্ডিডেট এই কম্পিউটারে সেভ হয়েছে — ব্রাউজার বন্ধ করলেও থাকবে।`);
+        else setMsg("⚠️ সেভ ব্যর্থ হয়েছে। উপরের লাল ব্যানারে আসল এরর মেসেজ দেখুন।");
+      } catch (err) { setMsg("ফাইলটি সঠিক ব্যাকআপ ফরম্যাটে নেই।"); }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+
+  return (
+    <div style={{ padding: "22px 22px 34px", maxWidth: 560 }} className="flex flex-col gap-4">
+      <div className="card-3d" style={{ padding: 20 }}>
+        <div className="flex items-center gap-2" style={{ marginBottom: 8, fontSize: 13.5, fontWeight: 700, color: T.text }}><Download size={16} color={T.gold} /> ডেটা এক্সপোর্ট (ম্যানুয়াল ব্যাকআপ)</div>
+        <p style={{ fontSize: 12, marginBottom: 12, color: T.textMuted }}>সব ক্যান্ডিডেট রেকর্ড JSON ফাইল হিসেবে ডাউনলোড করুন — নিরাপদ স্থানে রাখুন।</p>
+        <GoldButton onClick={exportJson} icon={Download}>ব্যাকআপ ডাউনলোড করুন</GoldButton>
+      </div>
+      <div className="card-3d" style={{ padding: 20 }}>
+        <div className="flex items-center gap-2" style={{ marginBottom: 8, fontSize: 13.5, fontWeight: 700, color: T.text }}>
+          <Database size={16} color="#4ade80" /> রিয়েল-টাইম ফাইল অটো-সেভ (ঐচ্ছিক)
+        </div>
+        <p style={{ fontSize: 12, marginBottom: 10, color: T.textMuted }}>
+          একটা ফাইল সিলেক্ট/তৈরি করুন — ভালো হয় যদি সেটা আপনার Google Drive Desktop-সিঙ্কড ফোল্ডারের ভেতরে রাখেন। এরপর থেকে প্রতিটা সেভে এই অ্যাপ সরাসরি সেই ফাইলটাও আপডেট করে দেবে, ফলে অটোমেটিক Drive-এ ব্যাকআপ থাকবে। (শুধু Chrome/Edge-এ কাজ করে)
+        </p>
+        <GoldButton onClick={doConnectFile} icon={Database}>{fileConnected ? "ফাইল কানেক্টেড ✓ (আবার বেছে নিতে ক্লিক করুন)" : "অটো-সেভ ফাইল সিলেক্ট করুন"}</GoldButton>
+        {fileMsg && <div style={{ fontSize: 12, fontWeight: 500, marginTop: 10, color: fileMsg.startsWith("✅") ? "#4ade80" : "#f87171" }}>{fileMsg}</div>}
+      </div>
+      <div className="card-3d" style={{ padding: 20 }}>
+        <div className="flex items-center gap-2" style={{ marginBottom: 8, fontSize: 13.5, fontWeight: 700, color: T.text }}><Upload size={16} color="#60a5fa" /> ডেটা ইমপোর্ট (রিস্টোর)</div>
+        <p style={{ fontSize: 12, marginBottom: 12, color: T.textMuted }}>ব্যাকআপ JSON ফাইল থেকে ডেটা রিস্টোর করুন। এটি বর্তমান সব ক্যান্ডিডেট ডেটা প্রতিস্থাপন করবে।</p>
+        <input ref={fileRef} type="file" accept=".json" onChange={handleFile} style={{ fontSize: 12, color: T.textMuted }} />
+        {msg && <div style={{ fontSize: 12, fontWeight: 500, marginTop: 8, color: msg.startsWith("✅") ? "#4ade80" : "#f87171" }}>{msg}</div>}
+      </div>
+    </div>
+  );
+}
+
+// ================= APP =================
+function App() {
+  const [booting, setBooting] = useState(true);
+  const [users, setUsers] = useState([]);
+  const [candidates, setCandidates] = useState([]);
+  const [targets, setTargets] = useState([]);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [tab, setTab] = useState("dashboard");
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [formState, setFormState] = useState(null);
+  const [targetModalOpen, setTargetModalOpen] = useState(false);
+  const [breakdownFilter, setBreakdownFilter] = useState(null);
+  const [saveError, setSaveError] = useState("");
+
+  useEffect(() => {
+    (async () => {
+      let u = await safeGet("users", true);
+      if (!u || u.length === 0) { u = [{ username: "admin", password: "admin123", name: "HR Admin" }]; await safeSet("users", u, true); }
+      let c = await safeGet("candidates", true); if (!c) c = [];
+      let t = await safeGet("targets", true); if (!t) t = [];
+      setUsers(u); setCandidates(c); setTargets(t); setBooting(false);
+    })();
+  }, []);
+
+  const persistCandidates = async (list) => {
+    setCandidates(list);
+    const res = await safeSet("candidates", list, true);
+    setSaveError(res.ok ? "" : `সেভ ব্যর্থ হয়েছে (candidates, ${list.length} জন, ${res.size || "?"} bytes) — আসল এরর: "${res.error}"। এই ডেটা এখনো এই কম্পিউটারে জমা হয়নি, রিফ্রেশ করলে হারিয়ে যাবে।`);
+    return res.ok;
+  };
+  const persistUsers = async (list) => {
+    setUsers(list);
+    const res = await safeSet("users", list, true);
+    setSaveError(res.ok ? "" : `সেভ ব্যর্থ হয়েছে (users) — আসল এরর: "${res.error}"।`);
+    return res.ok;
+  };
+  const persistTargets = async (list) => {
+    setTargets(list);
+    const res = await safeSet("targets", list, true);
+    setSaveError(res.ok ? "" : `সেভ ব্যর্থ হয়েছে (targets) — আসল এরর: "${res.error}"।`);
+    return res.ok;
+  };
+
+  const saveCandidate = (c) => {
+    const exists = candidates.some((x) => x.id === c.id);
+    const list = exists ? candidates.map((x) => (x.id === c.id ? c : x)) : [...candidates, c];
+    persistCandidates(list);
+    setFormState(null);
+  };
+  const deleteCandidate = (id) => { persistCandidates(candidates.filter((x) => x.id !== id)); setFormState(null); };
+
+  if (booting) return <LoginScreen users={[]} bootstrapping={true} onLogin={() => {}} />;
+  if (!currentUser) return <LoginScreen users={users} bootstrapping={false} onLogin={setCurrentUser} />;
+
+  const titleMap = {
+    dashboard: ["ড্যাশবোর্ড", "আজ, আগামীকাল ও পরবর্তী ইন্টারভিউ শিডিউল"],
+    candidates: ["ক্যান্ডিডেট তালিকা", "সব ক্যান্ডিডেটের CV, কল ও ইন্টারভিউ তথ্য"],
+    summary: ["ইন্টারভিউ সামারি", "নির্দিষ্ট সময়সীমার রিপোর্ট ও এক্সেল এক্সপোর্ট"],
+    users: ["টিম এক্সেস", "যারা এই টুল ব্যবহার করতে পারবে"],
+    backup: ["ব্যাকআপ", "ডেটা এক্সপোর্ট ও ইমপোর্ট"],
+  };
+
+  return (
+    <div className="surface-app" style={{ minHeight: "100vh", display: "flex", fontFamily: "'Inter', 'Hind Siliguri', sans-serif" }}>
+      <GlobalStyle />
+      <Sidebar tab={tab} setTab={setTab} currentUser={currentUser} onLogout={() => setCurrentUser(null)} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
+      <style>{`@media (min-width: 768px) { .content-shift { margin-left: 264px; } }`}</style>
+      <div className="content-shift" style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+        <TopBar title={titleMap[tab][0]} sub={titleMap[tab][1]} onMenu={() => setMobileOpen(true)} />
+        {saveError && (
+          <div className="flex items-start gap-2" style={{ margin: "14px 22px 0", padding: "10px 14px", borderRadius: 10, background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.3)", color: "#f87171", fontSize: 12.5 }}>
+            <ShieldAlert size={15} style={{ marginTop: 1, flexShrink: 0 }} />
+            <div style={{ flex: 1 }}>{saveError}</div>
+            <button type="button" onClick={() => setSaveError("")} style={{ background: "transparent", border: "none", cursor: "pointer", color: "#f87171" }}><X size={15} /></button>
+          </div>
+        )}
+        {tab === "dashboard" && (
+          <Dashboard
+            candidates={candidates}
+            targets={targets}
+            onOpenAdd={() => setFormState(emptyCandidate())}
+            onManageTargets={() => setTargetModalOpen(true)}
+            onBreakdown={(target, bucket) => setBreakdownFilter({ target, bucket })}
+          />
+        )}
+        {tab === "candidates" && <CandidatesView candidates={candidates} onOpenAdd={() => setFormState(emptyCandidate())} onOpenEdit={(c) => setFormState(c)} />}
+        {tab === "summary" && <SummaryView candidates={candidates} />}
+        {tab === "users" && <UsersView users={users} currentUser={currentUser} onAdd={(u) => persistUsers([...users, u])} onRemove={(username) => persistUsers(users.filter((x) => x.username !== username))} />}
+        {tab === "backup" && (
+          <BackupView
+            candidates={candidates}
+            users={users}
+            targets={targets}
+            onImport={async (list, tlist) => {
+              const ok = await persistCandidates(list.map((c) => ({ ...emptyCandidate(), ...c })));
+              if (tlist.length) await persistTargets(tlist);
+              return ok;
+            }}
+          />
+        )}
+      </div>
+
+      {formState && (
+        <CandidateForm
+          initial={formState}
+          currentUser={currentUser}
+          onSave={saveCandidate}
+          onClose={() => setFormState(null)}
+          onDelete={candidates.some((x) => x.id === formState.id) ? deleteCandidate : null}
+        />
+      )}
+      {targetModalOpen && (
+        <TargetModal targets={targets} onClose={() => setTargetModalOpen(false)} onSave={(list) => { persistTargets(list); setTargetModalOpen(false); }} />
+      )}
+      {breakdownFilter && (
+        <BreakdownModal filter={breakdownFilter} candidates={candidates} onClose={() => setBreakdownFilter(null)} />
+      )}
+    </div>
+  );
+}
+
+const rootEl = document.getElementById("root");
+ReactDOM.createRoot(rootEl).render(<App />);
+
+</script>
+</body>
+</html>
